@@ -18,7 +18,7 @@ timezone: "Asia/Shanghai"
 | 数据集 | 一手出处（作者 / 论文 / 年份与发表处） | 一手链接 / DOI | 相机与分辨率 | 形态（视频 / 图像） | 核查方式与状态 | 实测热信息等级与具体提供内容 |
 |---|---|---|---|---|---|---|
 | **VisTA-SR** | Yun et al., *VisTA-SR: Improving the Accuracy and Resolution of Low-Cost Thermal Imaging Cameras for Agriculture*, **CVPR 2024 Workshop**（UC Davis，arXiv:2405.19413） | HF `heesup/VisTA-SR`（3.25 GiB，12,388 文件）；GitHub `heesup/VisTA-SR` | FLIR One Pro（对齐至 502×512）+ FLIR Boson / VarioCAM HD（502×512 / 512×512）+ RGB | **图像**（农田配对低/高分热图 + RGB 三元组） | **已实测 `IR_HIGH` 与 `IR_LOW`**（已下 3,460 文件，后台继续拉全量）+ 核查官方 `calibration.py` | **L1（标定绝对温度）**：`IR_HIGH`（30,741–31,807）与 `IR_LOW`（30,527–32,066）实测均为 `uint16` LZW 压缩单通道 TIFF，按 centi-Kelvin（`raw/100 - 273.15`）对应 32.1–47.5 °C，符合加州夏季田间实测温度；官方 `calibration.py` 另附热电偶标定 Planck 公式。 |
-| **ThermoScenes** | Hassan et al., *ThermoNeRF: Multimodal Neural Radiance Fields for Thermal Novel View Synthesis*, **Adv. Eng. Informatics 2025** / arXiv:2403.12154（EPFL） | Zenodo `10.5281/zenodo.10835108`（`ThermoScenes.zip`，781 MB）；GitHub `Schindler-EPFL-Lab/thermo-nerf` | FLIR One Pro LT（配对 RGB + LWIR，480×640） | **多视角图像序列**（16 静态场景：含 `heater_water_cup`、`melting_ice_cup`、`freezing_ice_cup`、建筑外立面等，共 6,851 项） | **已核查 ZIP 目录与官方源码**（`tmux: tir-thermo-dl` 下载中，下完自动解压补验 PNG 位深） | **L1（标定温度）**：由 FLIR MSX 提取，每场景附 `transforms.json`（COLMAP 位姿）与 `temperature_bounds.json`（`absolute_min/max_temperature`，°C），官方公式线性还原逐像素表观摄氏度（标称 -20 至 120 °C，±3 °C）。 |
+| **ThermoScenes** | Hassan et al., *ThermoNeRF: Multimodal Neural Radiance Fields for Thermal Novel View Synthesis*, **Adv. Eng. Informatics 2025** / arXiv:2403.12154（EPFL） | Zenodo `10.5281/zenodo.10835108`（`ThermoScenes.zip`，782 MB）；GitHub `Schindler-EPFL-Lab/thermo-nerf` | FLIR One Pro LT（配对 RGB + LWIR，640×480） | **多视角图像序列**（Zenodo 实测为 10 场景：`heater_water_cup`、`heater_water_kettle`、`melting_ice_cup`、`freezing_ice_cup`、`raspberrypi`、`double_robot`、`trees`、`exhibition_building`、`buildingA_spring/winter`，每场景约 97–122 视角） | **已全量下载解压并实测文件**（`/data/cwg/code-base/data/ThermoScenes/extracted`） | **L1（场景全局定标 °C，8-bit 量化）**：每场景提供 `transforms.json`（COLMAP 位姿）与 `temperature_bounds.json`（如 `heater_water_cup` 23.81–68.57 °C、`melting_ice_cup` -0.37–25.53 °C、`buildingA_spring` -62.45–19.73 °C），全视角共享固定温标、无逐帧 AGC 漂移，按 `pixel/255*(max-min)+min` 线性还原 °C；局限为 `thermal/` 实际存为 `uint8` 灰度图（JPG/PNG，量化步长约 0.10–0.32 °C），非 16-bit 原始辐射。 |
 | **PES2026** | Dejan B. et al., *PES2026 — UAV Thermal Imagery for Buried-Object Anomaly Detection*, 2024–2026（Belgrade，CC-BY-4.0） | HF `dejanb/pes2026`（518 MB，825 张） | DJI Zenmuse H20T（640×512，16-bit GeoTIFF） | **图像**（无人机俯拍 825 张 + RTK / 摄影测量航高 `manifest.csv`） | **已全量下载并实测文件**（`/data/cwg/code-base/data/PES2026`，523 MB） | **L2（未标定 16-bit 原始计数，非绝对温度）**：实测 `uint16`（512×640），不同架次存在显著零点偏移（`s2` 中位 14,515、`s8` 中位 17,346、`s9` 中位 19,706）；官方 README 明确注明 **Pixel values are NOT temperature**，仅单架次内近似线性对应相对温差。 |
 | **HandGestures Thermal Video** | Cenkeramaddi & Yeduri, *Thermal Video Dataset of Hand Gestures*, 2023（UiA） | Zenodo `10.5281/zenodo.10393655`（83.7 MB 压缩 / 163 MB 解压） | FLIR Lepton（160×120） | **视频拆帧图像序列**（29,687 张 `.jpg`，按手势类别与 Take 分目录） | **已全量下载并实测文件**（`/data/cwg/code-base/data/HandGestures_ThermalVideo`） | **L4（无物理温度，已排雷）**：实测全为 `120×160×3` 的 **`uint8` RGB 普通 JPEG**（像素 5–255），**不含任何 FLIR FFF 或 Planck 辐射头**，无法还原温度。 |
 | **MS²** | Shin, Park & Kweon, *Deep Depth Estimation from Thermal Image*, **CVPR 2023**（KAIST） | GitHub `UkcheolShin/MS2-MultiSpectralStereoDataset`；数据托管在 Google Sites/Drive | 双目 FLIR A65C（640×512，16-bit）+ RGB/NIR/LiDAR | **连续视频**（车载多天气昼/夜/雨驾驶序列） | **已核查官方源码 `utils/utils.py`**（数据未下载） | **L1 近似（公式可换算表观温度）**：16-bit 原始 PNG，官方 `utils/utils.py` 给出 FLIR A65C 默认 Planck 换算公式 `Raw2Celsius(Raw)`（`R=380747, B=1428, F=1, O=-88.539`），可由原始计数近似换算逐像素摄氏度（未做逐目标发射率补偿）。 |
@@ -43,11 +43,13 @@ timezone: "Asia/Shanghai"
 - **FLIR ADAS v1 / v2**：14-bit TIFF 为非测温车载配置下的未标定原始计数，缺少逐帧 Planck 与环境标定参数，不可换算绝对温度。
 - **LLVIP、M3FD、KAIST Multispectral、TNO、MFNet、LasHeR、RGBT234、IRVAL（`.avi`）、Thermal-IM（`.mp4`）**：均为 8-bit 经 AGC 压缩或有损编码视频/图像，不含物理温度标度。
 
-## 三、远端下载任务记录（`P800-kunlun`）
+## 三、远端下载与仓库状态记录（`P800-kunlun`）
 
-数据写入 `/data/cwg/code-base/data/`（不入 Git，仅追踪 `.gitkeep`），由具名 `tmux` 后台持续执行：
-- `tir-data-dl`（日志 `/data/cwg/code-base/logs/tir_download.log`）：`HandGestures_ThermalVideo`（163 MB）与 `PES2026`（523 MB）已完成；当前正在拉取 `VisTA-SR`（3.25 GiB，已下 3,460/12,388 文件），后续自动拉取 `IRIS` 气象站包及 `FlowBoiling` / `BAM` 说明文档。
-- `tir-thermo-dl`（完成标志 `/data/cwg/code-base/logs/thermo.done`）：直连下载并解压 `ThermoScenes.zip`（781 MB，已下 617+ MB）。
-- `CFRP_StepHeating`（1.35 GB）此前因 Zenodo 直连中断停在 113 MB；待现有两个任务结束后可断点续传。
-
-待 `ThermoScenes` 解压完成，在远端运行 `code/inspect_tir.py` 即可补验 `ThermoScenes` 内部热图 PNG 位深与 `temperature_bounds.json`。
+数据写入 `/data/cwg/code-base/data/`（不入 Git，仅追踪 `.gitkeep`）：
+- **已完成并实测**：
+  - `ThermoScenes`（782 MB 压缩包已完整解压至 `data/ThermoScenes/extracted/ThermoScenes/`，10 场景，**L1 场景定标 °C / 8-bit 量化**）。
+  - `PES2026`（523 MB，825 张 16-bit GeoTIFF，**L2 未标定原始计数，非绝对温度**）。
+  - `HandGestures_ThermalVideo`（163 MB，29,687 帧，**L4 普通 8-bit RGB JPEG，无温度信息**，已排雷，后续可直接清理释放空间）。
+- **后台持续下载中（`tmux: tir-data-dl`，日志 `/data/cwg/code-base/logs/tir_download.log`）**：
+  - `VisTA-SR`（3.25 GiB，已下 3,460+/12,388 文件，已实测 `IR_HIGH` 与 `IR_LOW` 均为 **L1 16-bit centi-Kelvin 标定温度 TIFF**）；完成后自动拉取 `IRIS` 气象站包及 `FlowBoiling` / `BAM` 说明文档。
+  - `CFRP_StepHeating`（1.35 GB）此前因 Zenodo 断连停在 113 MB，可按需续传。

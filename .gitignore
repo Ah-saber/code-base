@@ -1,0 +1,76 @@
+# Agent / tool directories
+**/.claude/
+**/.codex/
+**/.agents/
+**/.cursor/
+**/.vscode/
+**/.aider*
+**/.windsurf/
+**/.devcontainer/
+
+# Agent instruction files
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+AGENTS.override.md
+GEMINI.md
+
+# Working and large-file directories — track directory existence only via .gitkeep
+/data/*
+!/data/.gitkeep
+/weights/*
+!/weights/.gitkeep
+/results/*
+!/results/.gitkeep
+/logs/*
+!/logs/.gitkeep
+
+# Reference repos — external code kept as plain files without nested .git
+/refs/*
+!/refs/.gitkeep
+
+# Scratch / working files
+.scratch/*
+
+# Local documentation — keep ADR and handoff, ignore agent configuration
+/docs/*
+!/docs/handoff/
+!/docs/adr/
+
+# Dataset config (may contain local/server paths)
+datasets.json
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+venv/
+.venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# ML / Research artifacts
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+wandb/
+outputs/
+runs/
+/outdir/
+/checkpoints/
+
+# Environment
+.env
+
+# OS
+.DS_Store
+Thumbs.db

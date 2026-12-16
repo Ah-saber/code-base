@@ -1,58 +1,74 @@
 ---
-updated: "2026-12-15"
+updated: "2026-12-16"
 timezone: "Asia/Shanghai"
 ---
 
 # 带温度信息的 TIR 数据集出处与实测核查记录
 
-本文件记录候选热红外（TIR）数据集的一手出处、数据形态、宣称信息，以及在 `P800-kunlun:/data/cwg/code-base/data/` 实际下载或读取官方源码后的文件级核查结论。
+本文件记录候选热红外（TIR）数据集的一手出处、数据形态、宣称信息，以及在 `P800-kunlun:/data/cwg/code-base/data/` 实际下载或核查官方源码后的文件级实测结论。
 
-核查口径严格区分四类热信息等级：
-- **L1（标定绝对温度）**：像素直接存 °C / K、线性温标（如 centi-Kelvin、`TemperatureLinear`），或附带完整可逆温标边界/Planck 参数。
-- **L2（未标定 14/16-bit 原始辐射计数）**：无 AGC 压缩，保留单次拍摄内的线性相对温差，但缺少标定系数或存在跨会话零点漂移，不能直接换算绝对 °C。
-- **L3（派生热特征）**：原始热视频经时序变换（TSR、PCT、PPT 等）得到的特征图，不可逆推原始温度。
-- **L4（无物理温度）**：8-bit 经 AGC 映射/渲染的灰度或伪彩图像/视频，或仅含文本问答标注。
+热信息分级口径：
+- **L1（标定绝对温度）**：像素直接存储 °C / K、线性温标（如 centi-Kelvin）、或内嵌完整可逆辐射标定参数（FLIR FFF Planck、DJI APP3/4/5 R-JPEG、Sakuma-Hattori、场景全局定标边界或相机官方 `Raw2Celsius`）。
+- **L2（未标定 14/16-bit 原始辐射计数）**：无 AGC 压缩，保留单次采集内的线性相对温差，但缺少绝对温标标定系数或存在跨架次零点漂移。
+- **L3（派生热特征或标量温度）**：经时序变换（TSR/PCT/PPT）或归一化至 `[0, 1]` 的特征图，或仅提供逐帧标量温度/1D 热电偶而无逐像素 2D 温度场。
+- **L4（无物理温度）**：8-bit 经 AGC 映射或伪彩渲染的图像/视频，或纯文本问答标注。
 
-## 一、一手出处与实测核查总表
+## 一、已落盘并完成文件级实测的数据集总表（`P800-kunlun:/data/cwg/code-base/data/`）
 
-| 数据集 | 一手出处（作者 / 论文 / 年份与发表处） | 一手链接 / DOI | 相机与分辨率 | 形态（视频 / 图像） | 核查方式与状态 | 实测热信息等级与具体提供内容 |
+### 1. L1：标定绝对温度（核心可用集，共 12 项）
+
+| 数据集 | 远端路径与体积 | 一手出处（作者 / 会议期刊 / 年份） | 相机与分辨率 | 形态 | 实测格式、解码方式与温度范围 | 对物理代码+生成解耦框架的适用性 |
 |---|---|---|---|---|---|---|
-| **VisTA-SR** | Yun et al., *VisTA-SR: Improving the Accuracy and Resolution of Low-Cost Thermal Imaging Cameras for Agriculture*, **CVPR 2024 Workshop**（UC Davis，arXiv:2405.19413） | HF `heesup/VisTA-SR`（3.25 GiB，12,388 文件）；GitHub `heesup/VisTA-SR` | FLIR One Pro（对齐至 502×512）+ FLIR Boson / VarioCAM HD（502×512 / 512×512）+ RGB | **图像**（农田配对低/高分热图 + RGB 三元组） | **已实测 `IR_HIGH` 与 `IR_LOW`**（已下 3,460 文件，后台继续拉全量）+ 核查官方 `calibration.py` | **L1（标定绝对温度）**：`IR_HIGH`（30,741–31,807）与 `IR_LOW`（30,527–32,066）实测均为 `uint16` LZW 压缩单通道 TIFF，按 centi-Kelvin（`raw/100 - 273.15`）对应 32.1–47.5 °C，符合加州夏季田间实测温度；官方 `calibration.py` 另附热电偶标定 Planck 公式。 |
-| **ThermoScenes** | Hassan et al., *ThermoNeRF: Multimodal Neural Radiance Fields for Thermal Novel View Synthesis*, **Adv. Eng. Informatics 2025** / arXiv:2403.12154（EPFL） | Zenodo `10.5281/zenodo.10835108`（`ThermoScenes.zip`，782 MB）；GitHub `Schindler-EPFL-Lab/thermo-nerf` | FLIR One Pro LT（配对 RGB + LWIR，640×480） | **多视角图像序列**（Zenodo 实测为 10 场景：`heater_water_cup`、`heater_water_kettle`、`melting_ice_cup`、`freezing_ice_cup`、`raspberrypi`、`double_robot`、`trees`、`exhibition_building`、`buildingA_spring/winter`，每场景约 97–122 视角） | **已全量下载解压并实测文件**（`/data/cwg/code-base/data/ThermoScenes/extracted`） | **L1（场景全局定标 °C，8-bit 量化）**：每场景提供 `transforms.json`（COLMAP 位姿）与 `temperature_bounds.json`（如 `heater_water_cup` 23.81–68.57 °C、`melting_ice_cup` -0.37–25.53 °C、`buildingA_spring` -62.45–19.73 °C），全视角共享固定温标、无逐帧 AGC 漂移，按 `pixel/255*(max-min)+min` 线性还原 °C；局限为 `thermal/` 实际存为 `uint8` 灰度图（JPG/PNG，量化步长约 0.10–0.32 °C），非 16-bit 原始辐射。 |
-| **PES2026** | Dejan B. et al., *PES2026 — UAV Thermal Imagery for Buried-Object Anomaly Detection*, 2024–2026（Belgrade，CC-BY-4.0） | HF `dejanb/pes2026`（518 MB，825 张） | DJI Zenmuse H20T（640×512，16-bit GeoTIFF） | **图像**（无人机俯拍 825 张 + RTK / 摄影测量航高 `manifest.csv`） | **已全量下载并实测文件**（`/data/cwg/code-base/data/PES2026`，523 MB） | **L2（未标定 16-bit 原始计数，非绝对温度）**：实测 `uint16`（512×640），不同架次存在显著零点偏移（`s2` 中位 14,515、`s8` 中位 17,346、`s9` 中位 19,706）；官方 README 明确注明 **Pixel values are NOT temperature**，仅单架次内近似线性对应相对温差。 |
-| **HandGestures Thermal Video** | Cenkeramaddi & Yeduri, *Thermal Video Dataset of Hand Gestures*, 2023（UiA） | Zenodo `10.5281/zenodo.10393655`（83.7 MB 压缩 / 163 MB 解压） | FLIR Lepton（160×120） | **视频拆帧图像序列**（29,687 张 `.jpg`，按手势类别与 Take 分目录） | **已全量下载并实测文件**（`/data/cwg/code-base/data/HandGestures_ThermalVideo`） | **L4（无物理温度，已排雷）**：实测全为 `120×160×3` 的 **`uint8` RGB 普通 JPEG**（像素 5–255），**不含任何 FLIR FFF 或 Planck 辐射头**，无法还原温度。 |
-| **MS²** | Shin, Park & Kweon, *Deep Depth Estimation from Thermal Image*, **CVPR 2023**（KAIST） | GitHub `UkcheolShin/MS2-MultiSpectralStereoDataset`；下载页要求填写 Google Form（`forms.gle/BCxnD1oQeHk6r8xv8`） | 双目 FLIR A65C（640×512，16-bit）+ RGB/NIR/LiDAR | **连续视频**（车载多天气昼/夜/雨驾驶序列） | **已核查官方源码 `utils/utils.py` 与下载页**（需表单申请，未直连下载） | **L1 近似（公式可换算表观温度）**：16-bit 原始 PNG，官方 `utils/utils.py` 给出 FLIR A65C 默认 Planck 换算公式 `Raw2Celsius(Raw)`（`R=380747, B=1428, F=1, O=-88.539`），可由原始计数近似换算逐像素摄氏度（未做逐目标发射率补偿）。 |
-| **CFRP Step-Heating NDT** | Pedrayes & Usamentiaga, *Dataset for semantic segmentation in NDT with step-heating thermography for CFRP laminates*, 2021（Univ. of Oviedo） | Zenodo `10.5281/zenodo.5426793`（`CFRP_thermograpy_ss_dataset.zip`，1.35 GB） | 红外热像仪（640×480，原 1000 帧阶跃加热–冷却） | **多通道特征图**（由主动热成像视频派生） | **`tmux: tir-extra-dl` 断点续传中**（已下 241 MB / 1.35 GB） | **预计 L3（派生特征）**：论文说明为经 TSR/PCT/PPT 等处理的 30 通道特征图，是否保留原始温度序列待解压后实测确认。 |
-| **IRIS（Singapore）** | Lin et al., *District-scale surface temperatures generated from high-resolution longitudinal thermal infrared images*, **Nature Scientific Data 2023**（NUS） | DOI `10.1038/s41597-023-02749-0`；Zenodo `10.5281/zenodo.7463996`（186.7 GB，11 文件） | FLIR A300（320×240，16-bit，50 mK） | **低帧率长时序图像**（约 10 s 间隔，136.6 万帧，跨数月）+ 气象站 `WS_data.zip`（74.6 MB） | **已排入 `tmux: tir-extra-dl`**（按文件体积从小到大直连拉取全量，先拉 `WS_data.zip` 与最小站点包） | **宣称 L1（标定地表温度 °C / K）**：论文采用 `flirextractor` 从 FLIR JPEG 提取逐像素地表温度；下载首个站点包后即复核 R-JPEG 头。 |
-| **FlowBoiling IR** | Harsh & Zhu, *Resolving heat transfer on micropillar surface during dielectric flow boiling...*, **IJHMT 2026** | Zenodo `10.5281/zenodo.25024853`（27.5 GiB，3 文件） | 同步高速可见光 + 红外测温相机 | **高速传热视频**（光面与微柱表面沸腾，2000 fps × 500 帧） | **已排入 `tmux: tir-extra-dl`**（随 `CFRP` 后拉取 `README.txt`、`smooth` 12.2 GiB 与 `pillar` 15.3 GiB） | **宣称 L1（瞬态表面温度场与热流密度）**：原始未处理相机文件，下载后核查具体解码格式。 |
-| **BAM Long Pulse Thermography** | Averin, Hirsch & Lecompagnon, *Defect Detection in Nuclear Waste Barrel Cutouts Using Long Pulse Thermography*, **BAM 2026** | Zenodo `10.5281/zenodo.18916291`（96.4 GiB，3 文件） | Taris 微测热计 + ImageIR 8820 双相机 | **主动热成像加热–冷却视频序列**（7 组试件） | `Dataset_description.pdf`（8.3 MB）已下 6.4 MB，待 `tir-data-dl` 续传后核实是否含绝对温度 | **宣称 L1/L3（热序列 + PCA/PPT/ICA + 缺陷掩码）**：待说明 PDF 确认温标格式后再决定是否拉取 96.4 GiB 主包。 |
-| **DED 316L Melt Pool** | VUB / 316L 定向能量沉积熔池高光谱热异常数据集 | Zenodo `10.5281/zenodo.10409569`（40.1 GiB，7 文件） | 高光谱 / 近红外熔池相机 | **增材制造熔池序列**（`.tif` + 工艺 CSV） | 已核实总体积 40.1 GiB，优先级低于 LWIR，暂未下载 | 偏近红外/高光谱熔池热特征与过热/欠热异常标签，非长波日常/工业热像。 |
-| **HADAR** | Bao et al., *Heat-assisted detection and ranging*, **Nature 2023**（Purdue） | GitHub `FanglinBao/HADAR`；Purdue SharePoint 直链（`Dataset-12.zip`、说明文本及主目录） | LWIR 立体高光谱成像系统（54 波段 `720–1250 cm⁻¹`） | **高光谱热立方体**（`Dataset-12` 800×800×54；主库含 10 合成 + 1 实拍场景） | **已下载解压并实测 `Dataset-12`**（`/data/cwg/code-base/data/HADAR`，1.2 GiB） | **L1（温度 + 54 波段光谱发射率 + 辐射立方体三者解耦真值）**：实测 `temperature_GT.txt` 为 `800×800 float64`（24.75–38.00 °C）、`material_GT.txt` 含 7 类材质、`materials.txt` 含 28 种材质 × 54 波段发射率曲线、`heat_cube.txt` 为 54 波段辐射强度（864 MB）。 |
-| **ViViD++ / STheReO** | Lee et al., **IEEE RA-L 2022**；Yun et al., **IROS 2022**（KAIST） | `visibilitydataset.github.io`（需 `.edu` 表单申请）；`sites.google.com/view/rpmsthereo` | FLIR A65（640×512，14/16-bit） | **连续视频**（车载/手持多传感器 SLAM） | 已核查官网入口（ViViD++ 需机构邮箱申请，未下载） | **预计 L1/L2**：同属 KAIST FLIR A65 体系，具体是否含 Planck 参数或 `TLinear` 需单序列抽检。 |
-| **ThermEval-D** | Sustainability Lab（IIT Gandhinagar）, *ThermEval*, **KDD 2026** | 仅托管在 Kaggle `shriayush/thermeval`（GitHub `AyushShrivstava/ThermEval_KDD` 仅代码） | TOPDON TC001 Plus（256×192，NETD < 40 mK） | **图像**（1000+ 张室内外人体与场景）+ VQA | **受 Kaggle 鉴权阻断**（服务器无 `kaggle.json`，无法匿名下载） | **宣称 L1（标定 °C）**：`.tiff` + 逐像素摄氏度 `Temp_Matrix`（-20 至 550 °C，±1 °C）。 |
-| **FLAME 3 & WildFire_VQA** | Hopkins et al., arXiv:2412.02831（2024）；Habibpour et al., arXiv:2604.20190（2026） | FLAME 3 在 IEEE DataPort（需登录）与 Kaggle；HF `mobiiin/WildFire_VQA` | DJI M30T / Mavic 2 EA | **图像**（无人机野火四元组） | **已核查**：`WildFire_VQA` 仅 8 个 JSON（**无热图**）；FLAME 3 受 IEEE/Kaggle 账号登录阻断 | **FLAME 3 宣称 L1**（浮点 °C 辐射 TIFF，至 500–1000 °C）；**HF `WildFire_VQA` 为 L4（纯 JSON 问答，已排除）**。 |
-| **Charlotte-ThermalFace** | Ashrafi, Azarbayjani & Tabkhi, arXiv:2205（2022，UNCC） | Google Drive 公开目录 `1UE4BsRsJBSEyLtcAkMQ_jYIBKwKjwyQc`（`Charlotte-ThermalFace.zip` + `S1..S10.csv`） | FLIR A7000（465×350，16-bit） | **人脸图像**（10,376 帧 `.tiff` + 10,376 帧配对 `.jpg`，10 受试者 × 多距离/室温） | **已全量下载解压并实测文件**（`/data/cwg/code-base/data/Charlotte-ThermalFace`，512 MB） | **L1（标定 16-bit centi-Kelvin 绝对温度）**：实测 `R*.tiff` 为 `350×465 uint16`（如 `R111010.tiff` 数值 29,634–30,916，按 `raw/100 - 273.15` 得 23.19–36.01 °C，精度 0.01 °C）；`S1..S10.csv` 附 73 个面部关键点及 `Distance`、`RH`、`Airflow`、`env-temp`、`Sensation`。 |
-| **DMR-IR** | Silva et al., *J. Med. Imaging Health Inform.* 2014 | DMR-IR / 公开医学镜像 | FLIR 医用热像仪 | **医学图像**（静态/动态乳腺热图） | 文献核查，暂未下载 | **宣称 L1**：直接提供逐像素浮点摄氏度温度矩阵文本文件。 |
-| **NIST AM-Bench** | NIST Additive Manufacturing Benchmark | NIST 官方数据门户 | 高速红外 / 双色测温 | **高速传热视频**（激光熔池瞬态演化） | 文献核查，暂未下载 | **宣称 L1**：标定绝对辐射温度场，专为传热 PDE 数值验证构建。 |
-| **ECOSTRESS / Landsat 8–9** | NASA JPL / USGS | NASA LP DAAC / USGS / Google Earth Engine | 星载 5 波段 TIR（70 m）/ TIRS（100 m→30 m） | **多时相遥感影像**（全球陆表） | 官网核查，暂未下载 | **L1（绝对开尔文 + 发射率）**：ECOSTRESS 同时提供地表温度（K）与 5 波段物理发射率。 |
+| **MS²** | `data/MS2/`（217 GB，含 3 段完整 `sync_data` + 全量 `odom` + `proj_depth`） | Shin, Park & Kweon, *Deep Depth Estimation from Thermal Image*, **CVPR 2023**（KAIST） | 双目 FLIR A65C（`256×640` 校正）+ 双目 RGB/NIR + 双 LiDAR + GPS/IMU | **连续视频**（~8.0 Hz；已完整解压白天 10,442 帧 + 傍晚 11,457 帧 + 夜间 7,551 帧，共 **29,450 帧**） | `uint16` PNG（`I;16`，单帧 1,486–2,284 唯一值，无 AGC）；官方 `Raw2Celsius`（`R=380747, B=1428, F=1, O=-88.539`）实测：白天 `10:59` **27.3–66.0 °C**（中位 39.8–47.2 °C）、傍晚 `17:21` **30.9–47.9 °C**（中位 32.8 °C）、夜间 `22:03` **27.4–39.4 °C**（中位 35.0 °C） | **室外车载动态热视频主力基准**：同场景跨昼夜辐射冷却、含双目几何与 LiDAR 深度/位姿，适合动态视角与真实相机外观映射。 |
+| **NIST AMBench 2022 (`AMB2022-03`)** | `data/NIST_AMBench_2022/`（525 MB） | Deisenroth, Mekhontsev, Lane et al., NIST **AM-Bench 2022**（DOI `10.18434/mds2-2716`） | 高速凝视热像仪（`640×304` 12-bit）+ 振镜扫描控制 | **高速传热视频**（27 条激光扫描序列：21 条单道 700 帧 + 6 条多道，其中 `X_pad1` 达 **40,001 帧**） | HDF5 内 `/ThermalData/*/Signal` 为 `uint16`（阈值 >100 DL），内嵌 `/Calibration/ThermalCal` Sakuma-Hattori 标定（`a=0.9655, b=197.2, c=4.392e7, R²=0.9988, RMSE=4.92 °C`，`e=1.0` 对应约 **943–1402 °C**），另附 `Pad_XYPT.h5` 逐点激光坐标与功率（`285 W, 960 mm/s, 67 µm`） | **热传导 PDE 正演+红外成像解耦的理想物理基准**：已知精确外加热源 `(X(t), Y(t), P(t))` 与金属材料物性，可直接对比解析/数值传热演化与实测热视频。 |
+| **FlowBoiling IR** | `data/FlowBoiling_IR/`（27 GB） | Harsh & Zhu, **IJHMT 2026**（Zenodo `25024853`） | Telops M3K 高速红外（`192×256`）+ Phantom 同步高速可见光（`1280×1600`） | **高速传热视频**（**2000 fps** × 500 帧/段，光面与微柱铜表面介电质流动沸腾） | 原始 `.hcc`（768 B 文件头 + `192×256 uint16` Mode 2 RT 辐射温度模式）+ 同步 `.cine` 可见光 + `file_list.csv` | **毫秒级相变传热高频视频基准**：用于测试强瞬态局部传热动力学与双模态同步对齐。 |
+| **IRIS (Singapore)** | `data/IRIS_Singapore/`（93 GB，已完成 `WS_data` + 5 站点全量包，`S16_dataset_4` 续传中） | Lin et al., **Nature Scientific Data 2023**（NUS，DOI `10.1038/s41597-023-02749-0`，Zenodo `7463996`） | FLIR A300（`240×320`，50 mK）+ 气象站 `WS_data.zip` | **低帧率长时序图像**（~10 s 间隔，跨昼夜数月） | FLIR R-JPEG，实测 `FLIR\x00` APP1 FFF 内嵌 `240×320 uint16` 与完整 Planck 参数（`R1=14911.2, B=1396.6, O=-6303, R2=0.0108, E=0.95`）；`2022-10-01` 2,154 帧实测 **24.3–55.1 °C** | **长周期建筑昼夜热惯性基准**：配对气象站辐照/温湿风速，适合验证太阳辐射加热与夜间辐射冷却物理代码。 |
+| **FLAME 3 (Sycan Marsh)** | `data/FLAME3/`（7.1 GB） | Hopkins et al., arXiv:2412.02831（2024，Kaggle `brycehopkins/flame-3-computer-vision-subset-sycan-marsh`） | DJI M30T（`512×640` 热 + `3000×4000` 可见光） | **无人机四元组图像**（**738 组**：Fire 622 + No Fire 116） | `Thermal/Celsius TIFF` 为直接 **`512×640 float32` °C**，同步配对 `Thermal/Raw JPG`（渲染热图）、`RGB/Corrected FOV`（`512×640` 对齐可见光）、`RGB/Raw`。实测 Fire `-22.79` / 中位 `10.03` / p99 `231.30` / 最高 **`573.02 °C`**；No Fire `-40.56`–`25.62 °C` | **大动态范围温度场→热像映射基准**：天然包含极高温火源与低温林地，且自带成对“物理 °C 场 + 机内渲染 JPG + 对齐 RGB”。 |
+| **TSDN (ThermalGaussian)** | `data/TSDN/`（5.1 GB） | *ThermalGaussian / TSDN*（Google Drive `TSDN.zip`，用户浏览器下载转传） | DJI 测温机（`640×512` R-JPEG）+ RGB + 3D Mesh | **跨时段多视角 3D 场景**（5 个昼夜时刻 `AM00/AM10/PM14/PM18/PM22`，共 **835 张**原始 `*_T.JPG` + 315 张 RGB + `mesh.obj` 331.7 MB + `refined_w2c_gt_pose.txt`） | `raw_data/origin_images/*_T.JPG` 字节级核实含 **DJI APP3（655,360 B = `640×512 uint16`）+ APP4（2,560 B）+ APP5（32,768 B）** 完整 DJI Thermal SDK 块；注意 `train/test/CrossTime/Temperature/*.png` 仅为 8-bit RGBA，真温度须从 `origin_images/*.JPG` 解码 | **3D 几何 + 昼夜演化多视角基准**：自带重建网格、精确相机位姿与 5 时刻辐射真值，直接支撑几何-热演化耦合测试。 |
+| **RGBT-Scenes** | `data/RGBT-Scenes/`（5.4 GB，3 压缩包全量解压） | *RGBT-Scenes*（Google Drive 3 包：主包、`extend`、`unaligned`，共 10,132 张图） | FLIR A700（`640×480`）与 FLIR E6xt Wifi（`240×180`） | **多视角配对 RGB-T 图像**（多室内外 3D 场景） | 实测确认保留原始 FLIR R-JPEG（但各包比例不同）：`unaligned`（876 张热图，抽检 10/10 含 `FLIR\x00`，**FLIR A700** 未压缩 `640×480 uint16 RAW` + Planck，样例 **19.36–68.61 °C**，中位 20.15 °C）；`extend`（2,496 张，抽检 6/10 含 `FLIR\x00`，**FLIR E6xt** `240×180` 16-bit 无损 JPEG-LS `ffd8 fff7` + Planck）；主包（2,860 张热图，约半数含 `FLIR\x00`，其余如 `Building` 为 8-bit JPEG） | **多视角 3D 场景补充基准**：优先选用 `unaligned` 全量 FLIR A700 场景及 `extend` 含 `FLIR\x00` 场景，使用前须按字节头过滤。 |
+| **HADAR (`Dataset-12`)** | `data/HADAR/`（1.2 GB） | Bao et al., *Heat-assisted detection and ranging*, **Nature 2023**（Purdue） | 54 波段 LWIR 高光谱系统（`720–1250 cm⁻¹`） | **高光谱物理分解立方体**（`800×800×54`） | 纯文本矩阵：`temperature_GT.txt`（`800×800 float64`，**24.75–38.00 °C**）、`material_GT.txt`（7 类材质）、`materials.txt`（28 材质 × 54 波段光谱发射率）、`heat_cube.txt`（54 波段辐射立方体，824 MB） | **发射率与反射解耦理论验证集**：唯一同时给出物理温度 `T`、材质发射率 `e(λ)` 与辐射传输立方体真值的数据。 |
+| **ThermEval-D** | `data/ThermEval-D/`（818 MB） | Sustainability Lab（IIT Gandhinagar）, **KDD 2026**（Kaggle `shriayush/thermeval`） | TOPDON TC001 Plus（`256×192`，NETD < 40 mK） | **配对室内外人体/场景图像**（**3,507 对** + SAM/人工标注 CSV） | `Temp_Matrix/Thermal_*.tiff` 为直接 **`256×192 float32` °C**（样例 `Thermal_1.tiff` **22.1–33.5 °C**，中位 26.3 °C），严格配对 `Images/Thermal_*.png` | **低成本消费级热像外观映射集**：成对提供浮点 °C 矩阵与渲染热图，并附带目标分割标注。 |
+| **VisTA-SR** | `data/VisTA-SR/`（3.4 GB，12,388 文件全量完成） | Yun et al., **CVPR 2024 Workshop**（UC Davis，HF `heesup/VisTA-SR`） | FLIR One Pro + FLIR Boson / VarioCAM HD（`502×512`）+ RGB | **高低分热图 + RGB 三元组**（2,605 训练 + 653 验证） | `IR_HIGH` / `IR_LOW` 均为 `uint16` LZW 单通道 TIFF，centi-Kelvin（`raw/100 - 273.15`）：`IR_HIGH` **15.1–71.3 °C**（中位 40.2 °C），`IR_LOW` **23.6–60.5 °C**（中位 41.7 °C） | **传感器降质与光学/噪声建模基准**：高低档双热像仪同场配对，可用于建模热像 PSF 与噪声退化。 |
+| **ThermoScenes** | `data/ThermoScenes/`（1.9 GB） | Hassan et al., *ThermoNeRF*, **Adv. Eng. Informatics 2025**（EPFL，Zenodo `10835108`） | FLIR One Pro LT（`640×480`） | **多视角 3D 场景**（10 场景，1,100 对 RGB+热图 + COLMAP `transforms.json`） | `thermal/`（注：`raspberrypi/` 子目录拼写为 `thremal/`）为 `uint8` 灰度图，配场景全局 `temperature_bounds.json`（-62.45 至 87.29 °C，量化步长 0.072–0.322 °C），无逐帧 AGC 漂移 | **室内物理实验多视角基准**：含融冰杯、结冰杯、热水壶、树莓派发热板等清晰热传导/相变对象。 |
+| **Charlotte-ThermalFace** | `data/Charlotte-ThermalFace/`（1.5 GB） | Ashrafi et al., arXiv:2205（2022，UNCC） | FLIR A7000（`350×465`，16-bit） | **人脸多环境图像**（10,376 帧 `.tiff` + 10,376 帧 `.jpg` + `S1..S10.csv`） | `R*.tiff` 为 `uint16` centi-Kelvin（**21.4–37.6 °C**，中位 25.6 °C，步长 0.01 °C）；CSV 附 73 关键点与距离、湿度（50–60%）、气流、环境温度（20.0–28.5 °C） | **生物体表热成像与环境参数基准**：精度高且含环境温度/距离/气流变量。 |
 
-## 二、已核实不含物理温度的常见视觉数据集（排雷）
+### 2. L2：未标定 14/16-bit 原始辐射计数（无 AGC，无官方绝对 °C 标定，共 2 项）
 
-- **HandGestures Thermal Video（Zenodo `10393655`）**：已下载实测全部 29,687 帧，均为 `120×160×3` 普通 `uint8` RGB JPEG，无任何辐射元数据，网传“温度矩阵”系误传。
-- **Hugging Face `mobiiin/WildFire_VQA`**：已核查仓库全部 10 个文件，仅含 8 个 VQA JSON 问答文件，不含任何辐射热 TIFF。
-- **FLIR ADAS v1 / v2**：14-bit TIFF 为非测温车载配置下的未标定原始计数，缺少逐帧 Planck 与环境标定参数，不可换算绝对温度。
-- **LLVIP、M3FD、KAIST Multispectral、TNO、MFNet、LasHeR、RGBT234、IRVAL（`.avi`）、Thermal-IM（`.mp4`）**：均为 8-bit 经 AGC 压缩或有损编码视频/图像，不含物理温度标度。
+| 数据集 | 远端路径与体积 | 出处与传感器 | 实测结论 |
+|---|---|---|---|
+| **STheReO** | `data/STheReO/`（179 MB，已抽拉 372 帧） | Yun et al., **IROS 2022**（KAIST，HF `RPM-Lab/STheReO`）；FLIR A65 | `kaist_afternoon/Thermal`（190 帧）与 `kaist_evening/Thermal`（182 帧）实测为 `258×640 uint16`（`I;16`，样例 `2783–3984`，1,197 唯一值，无 AGC）；未公开本机 Planck 系数，定级 **L2**（注：其原始计数分布与同机构 `MS²` FLIR A65C 一致）。 |
+| **PES2026** | `data/PES2026/`（523 MB，825 张） | Dejan B. et al., 2024–2026（HF `dejanb/pes2026`）；DJI H20T | `512×640 uint16` GeoTIFF，但跨架次零点漂移显著（`s2` 中位 14,515、`s9` 中位 19,706），官方明确声明非绝对温度，定级 **L2**。 |
 
-## 三、远端下载与仓库状态记录（`P800-kunlun`）
+### 3. L3：派生归一化特征或仅含 1D/标量温度（无 2D 绝对温度场，共 3 项）
 
-数据写入 `/data/cwg/code-base/data/`（不入 Git，仅追踪 `.gitkeep`）：
-- **已完成并实测（6 个数据集）**：
-  - `HADAR` `Dataset-12`（1.2 GiB，已解压至 `data/HADAR/Dataset-12/Fig6_Data/`，**L1 800×800 float64 物理温度 + 7 类材质 + 54 波段发射率与辐射立方体**）。
-  - `Charlotte-ThermalFace`（512 MB，10,376 帧 `R*.tiff` + 10,376 帧 `N*.jpg` + `S1..S10.csv`，**L1 16-bit centi-Kelvin 绝对温度 0.01 °C 精度 + 完整环境参数**）。
-  - `ThermoScenes`（782 MB 压缩包已完整解压至 `data/ThermoScenes/extracted/ThermoScenes/`，10 场景，**L1 场景定标 °C / 8-bit 量化**）。
-  - `PES2026`（523 MB，825 张 16-bit GeoTIFF，**L2 未标定原始计数，非绝对温度**）。
-  - `HandGestures_ThermalVideo`（163 MB，29,687 帧，**L4 普通 8-bit RGB JPEG，无温度信息**，已排雷，后续可直接清理释放空间）。
-- **后台持续下载中（两个活跃 `tmux` 队列并行）**：
-  - `tmux: tir-data-dl`（HF 代理）：`VisTA-SR`（3.25 GiB，已下 5,500+/12,388 文件，1.7 GiB，已实测 `IR_HIGH`/`IR_LOW` 均为 **L1 16-bit centi-Kelvin**），完成后自动拉取 `BoilingBench_Lite` 与说明文档；日志 `/data/cwg/code-base/logs/tir_download.log`。
-  - `tmux: tir-extra-dl`（Zenodo 直连，带自动断点续传）：`CFRP_StepHeating`（续传中，1.35 GB）→ `FlowBoiling_IR`（27.5 GiB）→ `IRIS_Singapore`（186.7 GB，从小包到大包）。
-- **需人工鉴权/表单（无法匿名直连）**：`ThermEval-D`（Kaggle）、`FLAME 3`（Kaggle / IEEE DataPort）、`MS²`（Google Form `forms.gle/BCxnD1oQeHk6r8xv8`）、`ViViD++`（`.edu` 表单申请）。
+| 数据集 | 远端路径与体积 | 实测结论 |
+|---|---|---|
+| **BoilingBench (`HF` + `Lite`)** | `data/BoilingBench_HF/`（28 GB）+ `data/BoilingBench_Lite/`（39 GB，含全部 7 条赛道） | 赛道 1–4 与 6 为高速可见光 `.mp4`、声学 `.npy`/`.wfs` 与 **1D 热电偶时序**（`.npz`/`.lvm`，°C，如 67.5–232.7 °C）；赛道 5 为可见光气泡标注；赛道 7（`Immersion_IR`）为 **渲染 IR `.mp4` + 逐帧最高温 `.csv`（°C）+ 4 路热电偶 `.lvm`**，未公开原 `.seq` 2D 温度场。 |
+| **CFRP Step-Heating NDT** | `data/CFRP_StepHeating/`（2.7 GB，36 `.tiff` + 36 掩码） | 实测为 `480×640×30 float32`，数值经 min-max 归一化至 `[0.0, 1.0]`，不可逆推原始 °C。 |
+| **BAM Long Pulse Thermography** | `data/BAM_LongPulse_Docs/`（8.0 MB 说明 PDF） | 核查官方 12 页 PDF：`dataset_raw.h5` 存储归一化 `float32` 序列而非绝对 °C，因此未下载 96.4 GiB 主包。 |
+
+### 4. L4：实测无物理温度 / 已排雷（共 5 项）
+
+| 数据集 | 核查状态与实测排雷结论 |
+|---|---|
+| **ThermoHands** | 已下载 `ThermoHands_Auxiliary.zip`（11 GB，8 序列 11,680 帧热图 + RGB/Depth），实测 `thermal/*.png` 为 `512×640×3 uint8 RGB`（0–255），无伴随温度矩阵；主包不再继续拉取。 |
+| **TI-NSD (`Thermal3D-GS`)** | 已下载完整首场景 `apples/`（234 MB，279 帧 + COLMAP 目录），实测 `input/`（`480×720×3 uint8`）与 `images/`（`473×710×3 uint8`）均无 `FLIR`、`APP3` 及 `EXIF` 头，无温度附表。 |
+| **HandGestures Thermal Video** | 已全量下载实测全部 29,687 帧（212 MB），全为 `120×160×3 uint8` 普通 JPEG，无辐射头。 |
+| **SpeakingFaces** | 核查官方源码 `extract_images_from_videos.m`（`VideoReader(.avi)` 转 8-bit PNG），不含绝对温度，已跳过 2.14 TB 仓库。 |
+| **HF `mobiiin/WildFire_VQA`** | 仓库仅含 8 个 VQA JSON 文件，无热红外图像或 TIFF。 |
+| **其他常见 8-bit 视觉基准** | FLIR ADAS v1/v2（未标定无 Planck）、LLVIP、M3FD、KAIST Multispectral、TNO、MFNet、LasHeR、RGBT234、IRVAL、Thermal-IM 均不含绝对物理温度标度。 |
+
+## 二、需人工填表 / 登录 / 浏览器下载的候选数据源
+
+以下数据因官方鉴权、机构表单或网站反爬限制，无法由远端无头脚本直接拉取，已留存官方入口供按需补充：
+- **HADAR 其余 11 个主场景（Purdue SharePoint）**：https://purdue0-my.sharepoint.com/:f:/g/personal/sjape_purdue_edu/Enhca6JZUlNOm5BEIDnj7N0B_jNzZB0eE7ha_fCJtkDPgA?e=GIBcFL （`Dataset-12` 已完成）。
+- **ViViD++（KAIST，需 `.edu` 表单）**：https://forms.gle/o1boKS4LL6jzCR137
+- **MIT Pool Boiling（Mendeley `10.17632/kxhfd34jnb.1`，直连返回 HTTP 403）**：https://data.mendeley.com/datasets/kxhfd34jnb/1
+- **FLAME 3 其余多火场全量包（IEEE DataPort）**：https://ieee-dataport.org/open-access/flame-3-radiometric-thermal-uav-imagery-wildfire-management （Sycan Marsh 四元组 738 组已通过 Kaggle 完整落盘）。
+- **ECOSTRESS（NASA Earthdata Login，地表温度 K + 5 波段发射率）**：https://urs.earthdata.nasa.gov/
+
+## 三、远端同步与后台队列收尾状态（2026-12-16 20:15）
+
+- 已完成全部重点下载队列：`tir-kaggle-dl`（`ThermEval-D` + `FLAME 3`）、`tir-hfmirror-dl`（`STheReO` + `BoilingBench-7`）、`tir-direct-new`（`NIST AMBench 2022` + `BoilingBench_Lite`）。
+- `tir-ms2-dl`：已完成 3 段完整昼/傍晚/夜 `sync_data`（29,450 帧 L1 双目热视频）解压，正收尾解压 `proj_depth`（因本地代理 `127.0.0.1:22082` 于 18:01 停止监听，后续未下完分包保留原 `.tar.bz2` 待代理恢复后可按需断点补全）。
+- `tir-extra-dl`：`IRIS_Singapore` 已完成 `WS_data.zip` + 5 个完整站点包（78 GB），`S16_dataset_4.zip` 持续直连断点续传中（14.45 / 18.4 GB）。
